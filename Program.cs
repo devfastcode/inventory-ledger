@@ -23,6 +23,13 @@ try
         case "history" when args.Length == 3:
             foreach (var item in ledger.History(args[2])) Console.WriteLine($"{item.At:O} {item.Warehouse} {item.Delta:+#;-#;0} {item.ExternalId}");
             break;
+        case "low-stock" when args.Length == 3:
+            foreach (var item in ledger.LowStock(int.Parse(args[2]))) Console.WriteLine($"{item.Sku} {item.Warehouse} {item.Quantity}");
+            break;
+        case "export" when args.Length == 3:
+            File.WriteAllText(args[2], ledger.ExportCsv());
+            Console.WriteLine("exported");
+            break;
         default: throw new ArgumentException("Invalid command or argument count");
     }
 }
@@ -45,6 +52,8 @@ static class SelfTest
             Check(ledger.Transfer("SKU-1", "east", "west", 4, "move-1"), "transfer");
             Check(ledger.Balance("SKU-1", "east") == 6, "source balance");
             Check(Ledger.Load(file).Balance("SKU-1", "west") == 4, "persisted destination");
+            Check(ledger.LowStock(5).Single().Warehouse == "west", "low stock report");
+            Check(ledger.ExportCsv().Contains("\"SKU-1\",\"east\",6"), "CSV export");
             try { ledger.Ship("SKU-1", "east", 7, "order-2"); throw new Exception("oversell was accepted"); }
             catch (InvalidOperationException) { }
             Check(ledger.Balance("SKU-1", "east") == 6, "failed transaction unchanged");

@@ -4,6 +4,7 @@ namespace InventoryLedger;
 
 public record StockEvent(string Id, string Sku, string Warehouse, int Delta, string ExternalId, DateTimeOffset At);
 public record StockChange(string Sku, string Warehouse, int Delta, string ExternalId);
+public record StockPosition(string Sku, string Warehouse, int Quantity);
 
 public sealed class Ledger
 {
@@ -24,6 +25,29 @@ public sealed class Ledger
     public int Balance(string sku, string warehouse) => _events.Where(e => e.Sku == sku && e.Warehouse == warehouse).Sum(e => e.Delta);
 
     public IReadOnlyList<StockEvent> History(string sku) => _events.Where(e => e.Sku == sku).ToList();
+
+    public IReadOnlyList<StockPosition> Positions() => _events
+        .GroupBy(e => new { e.Sku, e.Warehouse })
+        .Select(group => new StockPosition(group.Key.Sku, group.Key.Warehouse, group.Sum(e => e.Delta)))
+        .OrderBy(item => item.Sku).ThenBy(item => item.Warehouse).ToList();
+
+    public IReadOnlyList<StockPosition> LowStock(int threshold)
+    {
+        if (threshold < 0) throw new ArgumentOutOfRangeException(nameof(threshold));
+        return Positions().Where(item => item.Quantity < threshold).ToList();
+    }
+
+    public string ExportCsv()
+    {
+        static string Cell(string value)
+        {
+            if (value.Length > 0 && "=+-@".Contains(value[0])) value = "'" + value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+        var lines = new List<string> { "sku,warehouse,quantity" };
+        lines.AddRange(Positions().Select(item => $"{Cell(item.Sku)},{Cell(item.Warehouse)},{item.Quantity}"));
+        return string.Join(Environment.NewLine, lines) + Environment.NewLine;
+    }
 
     public bool Receive(string sku, string warehouse, int quantity, string externalId)
     {
